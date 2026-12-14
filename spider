@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+import argparse
+import urllib.request
+import urllib.parse
+import urllib.error
+import os
+from bs4 import BeautifulSoup
+
+ALLOWED_EXTENSIONS = (".jpg", ".jpeg", ".png", ".gif", ".bmp")
+ALLOWED_SCHEMES = ("http", "https")
+
+seen_urls = set()
+saved_imgs = set()
+
+def parse_args():
+	parser = argparse.ArgumentParser(description="Enter the URL you want to scrap images from")
+	# Define args
+	parser.add_argument("url")
+	parser.add_argument("-r", dest="recursive", action="store_true")
+	parser.add_argument("-l", dest="level", type=int, default=None)
+	parser.add_argument("-p", dest="path", default="./data/")
+	# Parse the arguments
+	args = parser.parse_args()
+	if args.level is not None and not args.recursive:
+		parser.error("-l can only be used together with -r")
+	if args.level is not None and args.level <0:
+		parser.error("-l must be 0 or greater")
+	if args.recursive and args.level is None:
+		args.level = 5
+	return args
+
+def fetch_page(url):
+	try:
+		page = urllib.request.urlopen(url, timeout=10)
+		if page.headers.get_content_type() != "text/html":
+			return None
+		html_bytes = page.read()
+		html = html_bytes.decode("utf-8")
+		return html
+	except (urllib.error.URLError, ValueError, UnicodeDecodeError) as error:
+		print(f"Fetch failed: {error}")
+		return None
+
+
+def create_folder(path):
+	os.makedirs(path, exist_ok=True)
+
+def get_image_filename(item, url):
+	src = item.get("src")
+	if src is None:
+		return None, None
+	full_src = urllib.parse.urljoin(url, src)
+	parsed = urllib.parse.urlsplit(full_src)
+	filename = os.path.basename(parsed.path)
+	_, ext  = os.path.splitext(filename)
+	if (ext.lower() not in ALLOWED_EXTENSIONS):
+		return None, None
+	return filename, full_src
+
+def download_images(html, url, path):
+	soup = BeautifulSoup(html, "html.parser")
+	images = soup.find_all("img")
+	for item in images:
+		filename, full_src = get_image_filename(item, url)
+		if filename is None or full_src in saved_imgs:
+			continue
+		destiny_path = os.path.join(path, filename)
+		try:
+			urllib.request.urlretrieve(full_src, destiny_path)
+			saved_imgs.add(full_src)
+			print(f"Saved {filename}")
+		except (urllib.error.URLError, OSError, ValueError) as error:
+			print(f"Failed {full_src}: {error}")
+
+def get_link(item, url, netloc):
+	href = item.get("href")
+	if not href:
+		return None
+	full_href = urllib.parse.urljoin(url, href)
+	unfrag_href,_ = urllib.parse.urldefrag(full_href)
+	parsed = urllib.parse.urlsplit(unfrag_href)
+	if parsed.scheme not in ALLOWED_SCHEMES:
+		return None
+		return None
+	if parsed.netloc != netloc:
+		return None
+	return unfrag_href
+
+def extract_links(html, url, netloc):
+	link_list = []
+	soup = BeautifulSoup(html, "html.parser")
+	links = soup.find_all("a")
+	for item in links:
+		href = get_link(item, url, netloc)
+		if not href:
+			continue
+		link_list.append(href)
+	return link_list
+
+def scrape(url, netloc, depth, max_depth, path):
+	if depth > max_depth or url in seen_urls:
+		return
+	print("Url is: ", url)
+	print("Depth is: ", depth)
+	seen_urls.add(url)
+	html = fetch_page(url)
+	if html is None:
+		return
+	download_images(html, url, path)
+	for link in extract_links(html, url, netloc):
+		scrape(link, netloc, depth + 1, max_depth, path)
+
+
+def main():
+	args =	parse_args()
+	html = fetch_page(args.url)
+	if html is None:
+		return
+	create_folder(args.path)
+	netloc = urllib.parse.urlsplit(args.url).netloc
+	max_depth = args.level if args.recursive else 0
+	scrape(args.url, netloc, 0, max_depth, args.path)
+
+if __name__ == "__main__":
+	main()

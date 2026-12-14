@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+import argparse
+import os
+from datetime import datetime
+from PIL import Image, ExifTags
+from PIL.ExifTags import TAGS, GPSTAGS
+
+EXIF_IFD = 0x8769
+GPS_IFD = 0x8825
+ALLOWED_EXTENSIONS = (".jpg", ".jpeg", ".png", ".gif", ".bmp")
+
+def parse_args():
+	valid = []
+	parser = argparse.ArgumentParser(description="Enter the image you want to scrap data from")
+	parser.add_argument("filename", nargs="+")
+	args = parser.parse_args()
+	for item in args.filename:
+		_, ext = os.path.splitext(item)
+		if ext.lower() not in ALLOWED_EXTENSIONS:
+			print(f"{item} is not a valid file, it will be ignored")
+			continue
+		valid.append(item)
+	args.filename = valid
+	return args
+
+def print_basic_data(item, image):
+	print("---Basic Data---")
+	print(f"Modified: {datetime.fromtimestamp(os.stat(item).st_mtime)}")
+	print(f"Format: {image.format}")
+	print(f"Size: {image.size}")
+	print(f"Mode: {image.mode}")
+
+
+def print_tags(tags, table):
+	for tagid, value in tags.items():
+		if isinstance(value, bytes):
+			value = f"<{len(value)} bytes>"
+		print(f"{table.get(tagid, tagid)}: {value}")
+
+def print_exifdata(item, image):
+	exifdata = image.getexif()
+	if not exifdata:
+		print(f"{item} has no EXIF data")
+		return
+	print("---EXIF data---")
+	print_tags(exifdata, TAGS)
+
+	exif_block = exifdata.get_ifd(EXIF_IFD)
+	if exif_block:
+		print("---Exif sub-block---")
+		print_tags(exif_block, TAGS)
+
+	gps_block = exifdata.get_ifd(GPS_IFD)
+	if gps_block:
+		print("---GPS---")
+		print_tags(gps_block, GPSTAGS)
+
+def extract_metadata(images):
+	for item in images:
+		print(f"==={item}===")
+		try:
+			with Image.open(item) as image:
+				print_basic_data(item, image)
+				print_exifdata(item, image)
+		except (OSError, ValueError) as error:
+			print(f"Could not read {item}: {error}")
+
+def main():
+	args = parse_args()
+	if args is None:
+		return
+	extract_metadata(args.filename)
+
+
+if __name__ == "__main__":
+	main()
