@@ -1,7 +1,7 @@
 # Arachnida
 
 Two small Python programs for web scraping and image metadata analysis,
-written for the 42 Madrid Fundación Telefónica piscine.
+written for the 42 Madrid Fundación Telefónica Piscine Pedago Cybersecurity.
 
 - **spider**: downloads images from a website, optionally recursively.
 - **scorpion**: displays the EXIF and other metadata of image files.
